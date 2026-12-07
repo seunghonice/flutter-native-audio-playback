@@ -40,7 +40,7 @@ private final class ArtworkDownloadOperation: NSObject, URLSessionDataDelegate {
         self.completion = completion
         delegateQueue = OperationQueue()
         delegateQueue.maxConcurrentOperationCount = 1
-        delegateQueue.name = "dev.iwilltech.native_audio_playback.artwork-download"
+        delegateQueue.name = "io.github.seunghonice.native_audio_playback.artwork-download"
         super.init()
     }
 

@@ -1,4 +1,4 @@
-package dev.iwilltech.native_audio_playback
+package io.github.seunghonice.native_audio_playback
 
 import android.content.ComponentName
 import android.content.Context
@@ -60,10 +60,10 @@ class NativeAudioPlaybackPlugin : FlutterPlugin, MethodChannel.MethodCallHandler
         context = binding.applicationContext
         assetPathForName = binding.flutterAssets::getAssetFilePathByName
 
-        methodChannel = MethodChannel(binding.binaryMessenger, "dev.iwilltech.native_audio_playback/methods")
+        methodChannel = MethodChannel(binding.binaryMessenger, "io.github.seunghonice.native_audio_playback/methods")
         methodChannel.setMethodCallHandler(this)
 
-        eventChannel = EventChannel(binding.binaryMessenger, "dev.iwilltech.native_audio_playback/events")
+        eventChannel = EventChannel(binding.binaryMessenger, "io.github.seunghonice.native_audio_playback/events")
         eventChannel.setStreamHandler(this)
     }
 

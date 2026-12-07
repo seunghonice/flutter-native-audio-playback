@@ -3,11 +3,11 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-group = "dev.iwilltech.native_audio_playback"
-version = "1.0.0"
+group = "io.github.seunghonice.native_audio_playback"
+version = "0.1.0"
 
 android {
-    namespace = "dev.iwilltech.native_audio_playback"
+    namespace = "io.github.seunghonice.native_audio_playback"
     compileSdk = 35
 
     defaultConfig {
