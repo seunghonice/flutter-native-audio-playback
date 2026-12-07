@@ -1,0 +1,199 @@
+name: Publish to pub.dev
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      version: ${{ steps.release.outputs.version }}
+      source_sha: ${{ steps.release.outputs.source_sha }}
+      notes_base64: ${{ steps.release.outputs.notes_base64 }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate release and capture changelog notes
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          if [[ "${GITHUB_REF_TYPE}" != tag || ! "${tag}" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Expected a stable vMAJOR.MINOR.PATCH tag; received ${tag}." >&2
+            exit 1
+          fi
+          version="${tag#v}"
+
+          git fetch --no-tags origin \
+            +refs/heads/develop:refs/remotes/origin/develop \
+            +refs/heads/main:refs/remotes/origin/main
+          tag_commit="$(git rev-parse "refs/tags/${tag}^{commit}")"
+          main_commit="$(git rev-parse refs/remotes/origin/main^{commit})"
+          [[ "${tag_commit}" == "${main_commit}" ]] || {
+            echo "${tag} must point to current origin/main." >&2
+            exit 1
+          }
+          develop_parent="$(git rev-parse "${tag_commit}^2")"
+          git merge-base --is-ancestor "${develop_parent}" refs/remotes/origin/develop || {
+            echo "${tag} must be a no-ff merge whose second parent is in origin/develop." >&2
+            exit 1
+          }
+
+          package_version="$(sed -nE "s/^version:[[:space:]]*['\"]?([^'\"]+)['\"]?$/\1/p" pubspec.yaml)"
+          [[ "${version}" == "${package_version}" ]] || {
+            echo "Tag version ${version} does not match pubspec.yaml version ${package_version}." >&2
+            exit 1
+          }
+          heading="## ${version}"
+          [[ "$(grep -Fxc "${heading}" CHANGELOG.md)" == 1 ]] || {
+            echo "CHANGELOG.md must contain exactly one ${heading} section." >&2
+            exit 1
+          }
+          notes_file="$(mktemp)"
+          notes="$(awk -v heading="${heading}" '$0 == heading { section=1; next } section && /^## / { exit } section { print }' \
+            CHANGELOG.md | sed -n '/[^[:space:]]/,$p')"
+          printf '%s' "${notes}" > "${notes_file}"
+          grep -Eq '[^[:space:]]' "${notes_file}" || {
+            echo "${heading} in CHANGELOG.md is empty." >&2
+            exit 1
+          }
+
+          printf 'tag=%s\nversion=%s\nsource_sha=%s\n' "${tag}" "${version}" "${tag_commit}" >> "${GITHUB_OUTPUT}"
+          printf 'notes_base64=%s\n' "$(base64 < "${notes_file}" | tr -d '\n')" >> "${GITHUB_OUTPUT}"
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          channel: stable
+          flutter-version-file: .fvmrc
+          cache: true
+
+      - name: Resolve and inspect package
+        run: |
+          flutter pub get
+          flutter pub publish --dry-run
+
+      - name: Check the exact pub.dev version and archive
+        id: registry
+        shell: bash
+        env:
+          PACKAGE_VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          repository="https://github.com/${GITHUB_REPOSITORY}"
+          response="$(mktemp)"
+          status="$(curl --silent --show-error --output "${response}" --write-out '%{http_code}' \
+            "https://pub.dev/api/packages/native_audio_playback/versions/${PACKAGE_VERSION}")"
+          if [[ "${status}" == 404 ]]; then
+            echo 'already_published=false' >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          [[ "${status}" == 200 ]] || { echo "pub.dev returned HTTP ${status}." >&2; exit 1; }
+
+          archive_url="$(jq -r '.archive_url' "${response}")"
+          [[ "${archive_url}" == https://pub.dev/api/archives/* ]] || {
+            echo "pub.dev returned an invalid archive URL." >&2
+            exit 1
+          }
+          archive="$(mktemp)"
+          curl --fail --silent --show-error --output "${archive}" "${archive_url}"
+          python3 .github/scripts/verify-pub-archive.py \
+            "${response}" "${archive}" "${PACKAGE_VERSION}" "${repository}"
+          echo 'already_published=true' >> "${GITHUB_OUTPUT}"
+
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
+        if: steps.registry.outputs.already_published == 'false'
+
+      - name: Publish to pub.dev
+        if: steps.registry.outputs.already_published == 'false'
+        run: flutter pub publish --force
+
+  github-release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.publish.outputs.source_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Create a GitHub Release after pub.dev is ready
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE_VERSION: ${{ needs.publish.outputs.version }}
+          RELEASE_TAG: ${{ needs.publish.outputs.tag }}
+          SOURCE_SHA: ${{ needs.publish.outputs.source_sha }}
+          NOTES_BASE64: ${{ needs.publish.outputs.notes_base64 }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin \
+            +refs/heads/develop:refs/remotes/origin/develop \
+            +refs/heads/main:refs/remotes/origin/main \
+            +refs/tags/${RELEASE_TAG}:refs/tags/${RELEASE_TAG}
+          [[ "$(git rev-parse "refs/tags/${RELEASE_TAG}^{commit}")" == "${SOURCE_SHA}" ]]
+          [[ "$(git rev-parse refs/remotes/origin/main^{commit})" == "${SOURCE_SHA}" ]]
+          develop_parent="$(git rev-parse "${SOURCE_SHA}^2")"
+          git merge-base --is-ancestor "${develop_parent}" refs/remotes/origin/develop
+
+          notes_file="$(mktemp)"
+          printf '%s' "${NOTES_BASE64}" | base64 --decode > "${notes_file}"
+          if gh release view "${RELEASE_TAG}" --repo "${GITHUB_REPOSITORY}" --json body --jq .body > existing-notes.md 2>/dev/null; then
+            normalize_notes() {
+              awk '{ sub(/\r$/, ""); lines[NR]=$0; if ($0 ~ /[^[:space:]]/) { if (!first) first=NR; last=NR } } END { for (i=first; i<=last; i++) print lines[i] }' "$1"
+            }
+            if ! cmp -s <(normalize_notes "${notes_file}") <(normalize_notes existing-notes.md); then
+              echo "Existing GitHub Release notes do not match this changelog section." >&2
+              exit 1
+            fi
+            echo "GitHub Release ${RELEASE_TAG} already exists with matching notes."
+            exit 0
+          fi
+
+          ready=false
+          api_url="https://pub.dev/api/packages/native_audio_playback/versions/${PACKAGE_VERSION}"
+          repository="https://github.com/${GITHUB_REPOSITORY}"
+          for attempt in {1..20}; do
+            response="$(mktemp)"
+            status="$(curl --silent --show-error --output "${response}" --write-out '%{http_code}' "${api_url}")"
+            if [[ "${status}" == 200 ]]; then
+              archive_url="$(jq -r '.archive_url' "${response}")"
+              [[ "${archive_url}" == https://pub.dev/api/archives/* ]] || {
+                echo "pub.dev returned an invalid archive URL." >&2
+                exit 1
+              }
+              archive="$(mktemp)"
+              archive_status="$(curl --silent --show-error --output "${archive}" --write-out '%{http_code}' "${archive_url}")"
+              if [[ "${archive_status}" == 200 ]]; then
+                python3 .github/scripts/verify-pub-archive.py \
+                  "${response}" "${archive}" "${PACKAGE_VERSION}" "${repository}"
+                ready=true
+                break
+              fi
+              [[ "${archive_status}" == 404 ]] || { echo "pub.dev archive returned HTTP ${archive_status}." >&2; exit 1; }
+            elif [[ "${status}" != 404 ]]; then
+              echo "pub.dev returned HTTP ${status}." >&2
+              exit 1
+            fi
+            sleep 15
+          done
+          [[ "${ready}" == true ]] || { echo "pub.dev did not expose ${PACKAGE_VERSION} after five minutes." >&2; exit 1; }
+
+          gh release create "${RELEASE_TAG}" --repo "${GITHUB_REPOSITORY}" \
+            --verify-tag --target "${SOURCE_SHA}" --title "${RELEASE_TAG}" --notes-file "${notes_file}"

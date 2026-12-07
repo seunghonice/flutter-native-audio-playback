@@ -4,17 +4,28 @@ A Flutter plugin for background audio playback and system media controls on Andr
 
 ## Install
 
-The release candidate can be used directly from Git:
+Add the package from pub.dev:
 
 ```yaml
 dependencies:
-  native_audio_playback:
-    git:
-      url: https://github.com/seunghonice/flutter-native-audio-playback.git
-      ref: v0.1.0-rc.1
+  native_audio_playback: ^0.1.0
 ```
 
-The `example/player/` app instead uses a local path dependency on this repository. Install this release from Git. The source is available under the [MIT License](LICENSE).
+Then run:
+
+```sh
+flutter pub get
+```
+
+The source is available under the [MIT License](LICENSE).
+
+## Requirements
+
+- Flutter 3.41.0 or later and Dart 3.11.0 or later.
+- Android minSdk 21 or later and a host Android build configured for Java 17.
+- iOS 15.0 or later. Enable the **Audio, AirPlay, and Picture in Picture** background mode in the host app if playback must continue in the background.
+
+On Flutter 3.44 and later, iOS uses Swift Package Manager by default. Earlier supported Flutter versions can use CocoaPods, or opt in to Swift Package Manager where supported. The plugin ships both iOS manifests.
 
 ## Example
 
@@ -30,7 +41,7 @@ The sample is a 30-second tone generated and released under CC0 by [DataBrighten
 
 ## iOS dependency integration
 
-The plugin provides both Swift Package Manager and CocoaPods manifests. Flutter 3.44 and later uses SwiftPM by default, while older Flutter versions that support the feature can enable it in the project configuration. The example enables SwiftPM explicitly in `example/player/pubspec.yaml`.
+The plugin provides both Swift Package Manager and CocoaPods manifests. The example enables SwiftPM explicitly in `example/player/pubspec.yaml`.
 
 ### Swift Package Manager
 
@@ -90,3 +101,16 @@ await player.play();
 ```
 
 The player also exposes `pause`, `stop`, `seek`, `setSpeed`, and `releaseNativeResources`, along with position, duration, playback-state, and error streams. `releaseNativeResources` releases the native player while keeping the singleton streams available for a later `setUrl` call.
+
+## Publishing (maintainers)
+
+The first version of a package must be published from the command line. From the clean `main` commit prepared for release, inspect the package contents and publish it:
+
+```sh
+flutter pub publish --dry-run
+flutter pub publish
+```
+
+After the initial version is on pub.dev, configure GitHub Actions automated publishing on the package's pub.dev Admin page for this repository, using the tag pattern `v{{version}}`. Do not add a long-lived pub.dev credential to GitHub. The workflow uses GitHub OIDC for later uploads.
+
+For each later release, update `pubspec.yaml` and this changelog, merge the release commit into `develop`, then merge `develop` into `main` with a merge commit. Push a stable `vMAJOR.MINOR.PATCH` tag for that exact `main` merge commit. The workflow checks the tag against current `origin/main`, verifies its second parent is in `origin/develop`, and requires the tag, package version, and changelog heading to agree. It skips an upload only when pub.dev has the exact version and archive bytes match the tagged source. It creates the GitHub Release from that changelog section after the archive is available; an existing release must already have matching notes.

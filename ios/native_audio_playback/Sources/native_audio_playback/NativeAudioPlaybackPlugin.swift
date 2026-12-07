@@ -7,11 +7,11 @@ public class NativeAudioPlaybackPlugin: NSObject, FlutterPlugin {
 
     public static func register(with registrar: FlutterPluginRegistrar) {
         let methodChannel = FlutterMethodChannel(
-            name: "dev.iwilltech.native_audio_playback/methods",
+            name: "io.github.seunghonice.native_audio_playback/methods",
             binaryMessenger: registrar.messenger()
         )
         let eventChannel = FlutterEventChannel(
-            name: "dev.iwilltech.native_audio_playback/events",
+            name: "io.github.seunghonice.native_audio_playback/events",
             binaryMessenger: registrar.messenger()
         )
 

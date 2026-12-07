@@ -3,10 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:native_audio_playback/native_audio_playback.dart';
 
 const _methodChannel = MethodChannel(
-  'dev.iwilltech.native_audio_playback/methods',
+  'io.github.seunghonice.native_audio_playback/methods',
 );
 const _eventChannel = EventChannel(
-  'dev.iwilltech.native_audio_playback/events',
+  'io.github.seunghonice.native_audio_playback/events',
 );
 
 void main() {
