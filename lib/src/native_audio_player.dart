@@ -22,10 +22,10 @@ final class NativeAudioPlayer {
   static final NativeAudioPlayer instance = NativeAudioPlayer._();
 
   static const MethodChannel _methodChannel = MethodChannel(
-    'dev.iwilltech.native_audio_playback/methods',
+    'io.github.seunghonice.native_audio_playback/methods',
   );
   static const EventChannel _eventChannel = EventChannel(
-    'dev.iwilltech.native_audio_playback/events',
+    'io.github.seunghonice.native_audio_playback/events',
   );
 
   final StreamController<Duration> _positionController =

@@ -1,4 +1,4 @@
-package dev.iwilltech.native_audio_playback
+package io.github.seunghonice.native_audio_playback
 
 import android.app.Notification
 import android.app.NotificationChannel
