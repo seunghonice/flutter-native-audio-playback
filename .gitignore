@@ -1,0 +1,34 @@
+# Flutter and Dart
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+coverage/
+/pubspec.lock
+.build/
+.swiftpm/
+
+# FVM SDK link and generated plugin metadata
+.fvm/flutter_sdk
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# IDE and OS files
+.idea/
+*.iml
+.DS_Store
+
+# iOS generated integration and build files
+example/player/ios/Pods/
+example/player/ios/.symlinks/
+example/player/ios/Flutter/ephemeral/
+example/player/ios/Flutter/Generated.xcconfig
+example/player/ios/Podfile.lock
+
+# Android generated build files
+example/player/android/.gradle/
+example/player/android/local.properties
+
+# Kotlin Gradle compiler state
+.kotlin/
